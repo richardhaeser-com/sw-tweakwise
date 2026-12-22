@@ -8,7 +8,7 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
-use RH\Tweakwise\Api\BackendApi;
+use RH\Tweakwise\Api\AppApi;
 use RH\Tweakwise\Core\Content\Frontend\FrontendEntity;
 use Shopware\Core\Checkout\Cart\Price\Struct\CalculatedPrice;
 use Shopware\Core\Checkout\Cart\Price\Struct\PriceCollection as CalculatedPriceCollection;
@@ -34,7 +34,7 @@ use Symfony\Component\Routing\RouterInterface;
  * are sent — this feature never shipped without the toggle, so there is no
  * prior behaviour to stay compatible with.
  */
-class BackendApiSwAttributesConfigTest extends TestCase
+class AppApiSwAttributesConfigTest extends TestCase
 {
     private RouterInterface $router;
 
@@ -201,7 +201,7 @@ class BackendApiSwAttributesConfigTest extends TestCase
         $stack->push(Middleware::history($history));
         $client = new Client(['handler' => $stack]);
 
-        $api = $this->getMockBuilder(BackendApi::class)
+        $api = $this->getMockBuilder(AppApi::class)
             ->setConstructorArgs(['instance-key', 'access-token', $this->router, $client])
             ->onlyMethods(['getProductData', 'getCategoryData'])
             ->getMock();

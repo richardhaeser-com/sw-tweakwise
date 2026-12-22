@@ -8,13 +8,14 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
-use RH\Tweakwise\Api\BackendApi;
+use RH\Tweakwise\Api\AppApi;
 use RH\Tweakwise\Core\Content\Frontend\FrontendEntity;
 use Shopware\Core\Checkout\Cart\Price\Struct\CalculatedPrice;
 use Shopware\Core\Checkout\Cart\Price\Struct\PriceCollection as CalculatedPriceCollection;
 use Shopware\Core\Checkout\Cart\Tax\Struct\CalculatedTaxCollection;
 use Shopware\Core\Checkout\Cart\Tax\Struct\TaxRuleCollection;
 use Shopware\Core\Content\Category\CategoryCollection;
+use Shopware\Core\Content\Category\CategoryEntity;
 use Shopware\Core\Content\Media\Aggregate\MediaThumbnail\MediaThumbnailCollection;
 use Shopware\Core\Content\Media\Aggregate\MediaThumbnail\MediaThumbnailEntity;
 use Shopware\Core\Content\Media\MediaEntity;
@@ -29,7 +30,7 @@ use Shopware\Core\System\SalesChannel\Aggregate\SalesChannelDomain\SalesChannelD
 use Shopware\Core\System\SalesChannel\Aggregate\SalesChannelDomain\SalesChannelDomainEntity;
 use Symfony\Component\Routing\RouterInterface;
 
-class BackendApiTest extends TestCase
+class AppApiTest extends TestCase
 {
     private RouterInterface $router;
 
@@ -97,7 +98,7 @@ class BackendApiTest extends TestCase
      * Creates a Guzzle client with a MockHandler that returns a 200 for the POST call
      * and captures all requests into $history.
      *
-     * getProductData() and getCategoryData() are mocked on BackendApi directly,
+     * getProductData() and getCategoryData() are mocked on AppApi directly,
      * so only the final POST/PATCH hits the Guzzle client.
      */
     private function createCapturingClient(array &$history): Client
@@ -108,9 +109,9 @@ class BackendApiTest extends TestCase
         return new Client(['handler' => $stack]);
     }
 
-    private function createApi(Client $client): BackendApi
+    private function createApi(Client $client): AppApi
     {
-        $api = $this->getMockBuilder(BackendApi::class)
+        $api = $this->getMockBuilder(AppApi::class)
             ->setConstructorArgs(['instance-key', 'access-token', $this->router, $client])
             ->onlyMethods(['getProductData', 'getCategoryData'])
             ->getMock();
@@ -134,6 +135,153 @@ class BackendApiTest extends TestCase
             ->syncProductData($this->createBaseProduct(), $this->createFrontend(), null, []);
 
         $this->assertEquals('Test Product', $this->getPostedData($history)['Name']);
+    }
+
+    public function testCreateUsesAppApiContractAndAuthentication(): void
+    {
+        $history = [];
+        $product = $this->createBaseProduct();
+        $this->createApi($this->createCapturingClient($history))
+            ->syncProductData($product, $this->createFrontend(), null, []);
+
+        $request = $history[0]['request'];
+        $data = $this->getPostedData($history);
+        $this->assertSame('https://app-api.tweakwise.com/item', (string) $request->getUri());
+        $this->assertSame('POST', $request->getMethod());
+        $this->assertSame('instance-key', $request->getHeaderLine('TWN-InstanceKey'));
+        $this->assertSame('access-token', $request->getHeaderLine('TWN-Authentication'));
+        $this->assertNotEmpty($data['ArticleNumber']);
+        $this->assertArrayNotHasKey('Type', $data);
+        $this->assertSame(['Key' => 'item_type', 'Values' => ['product']], $data['Attributes'][0]);
+    }
+
+    public function testExistingItemIsPatchedWithAppApiPayload(): void
+    {
+        $history = [];
+        $api = $this->getMockBuilder(AppApi::class)
+            ->setConstructorArgs(['instance-key', 'access-token', $this->router, $this->createCapturingClient($history)])
+            ->onlyMethods(['getProductData', 'getCategoryData'])
+            ->getMock();
+        $api->method('getProductData')->willReturn(['ArticleNumber' => 'existing']);
+
+        $api->syncProductData($this->createBaseProduct(), $this->createFrontend(), null, []);
+
+        $request = $history[0]['request'];
+        $data = $this->getPostedData($history);
+        $this->assertSame('PATCH', $request->getMethod());
+        $this->assertSame('app-api.tweakwise.com', $request->getUri()->getHost());
+        $this->assertStringStartsWith('/item/', $request->getUri()->getPath());
+        $this->assertArrayNotHasKey('ArticleNumber', $data);
+        $this->assertArrayNotHasKey('Type', $data);
+    }
+
+    public function testFailedItemLookupDoesNotWriteToAppApi(): void
+    {
+        $history = [];
+        $api = $this->getMockBuilder(AppApi::class)
+            ->setConstructorArgs(['instance-key', 'access-token', $this->router, $this->createCapturingClient($history)])
+            ->onlyMethods(['getProductData'])
+            ->getMock();
+        $error = ['error' => true, 'code' => 429, 'message' => 'Rate limited'];
+        $api->method('getProductData')->willReturn($error);
+
+        $this->assertSame($error, $api->syncProductData($this->createBaseProduct(), $this->createFrontend(), null, []));
+        $this->assertSame([], $history);
+    }
+
+    public function testFailedCategoryLookupDoesNotWriteToAppApi(): void
+    {
+        $history = [];
+        $api = $this->getMockBuilder(AppApi::class)
+            ->setConstructorArgs(['instance-key', 'access-token', $this->router, $this->createCapturingClient($history)])
+            ->onlyMethods(['getProductData', 'getCategoryData'])
+            ->getMock();
+        $api->method('getProductData')->willReturn(['ArticleNumber' => 'existing']);
+        $error = ['error' => true, 'code' => 503, 'message' => 'Unavailable'];
+        $api->method('getCategoryData')->willReturn($error);
+        $product = $this->createBaseProduct();
+        $category = new CategoryEntity();
+        $category->setId(Uuid::randomHex());
+        $product->setCategories(new CategoryCollection([$category]));
+
+        $this->assertSame($error, $api->syncProductData($product, $this->createFrontend(), null, []));
+        $this->assertSame([], $history);
+    }
+
+    public function testItemAndCategoryLookupsUseAppApi(): void
+    {
+        $mock = new MockHandler([
+            new Response(200, [], '{"ArticleNumber":"item"}'),
+            new Response(200, [], '{"CategoryId":42}'),
+        ]);
+        $history = [];
+        $stack = HandlerStack::create($mock);
+        $stack->push(Middleware::history($history));
+        $api = new AppApi('instance-key', 'access-token', $this->router, new Client(['handler' => $stack]));
+        $category = new CategoryEntity();
+        $category->setId('category-id');
+
+        $this->assertSame(['ArticleNumber' => 'item'], $api->getProductData($this->createBaseProduct(), 'domain-id'));
+        $this->assertSame(['CategoryId' => 42], $api->getCategoryData($category, 'domain-id'));
+        $this->assertSame('app-api.tweakwise.com', $history[0]['request']->getUri()->getHost());
+        $this->assertStringStartsWith('/item/', $history[0]['request']->getUri()->getPath());
+        $this->assertSame('/category/getbykey/' . md5('category-id_domain-id'), $history[1]['request']->getUri()->getPath());
+        $this->assertSame('access-token', $history[1]['request']->getHeaderLine('TWN-Authentication'));
+    }
+
+    public function testCustomFieldValuesAreSentAsStrings(): void
+    {
+        $history = [];
+        $product = $this->createBaseProduct();
+        $product->setCustomFields(['amount' => 12, 'choices' => ['red', 'blue']]);
+        $frontend = $this->createFrontend();
+        $properties = $frontend->getBackendSyncProperties();
+        $properties['customFields'] = ['amount' => true, 'choices' => true];
+        $frontend->setBackendSyncProperties($properties);
+
+        $this->createApi($this->createCapturingClient($history))
+            ->syncProductData($product, $frontend, null, ['amount' => 'Amount', 'choices' => 'Choices']);
+
+        $attributes = $this->getPostedData($history)['Attributes'];
+        $this->assertContains(['Key' => 'Amount', 'Values' => ['12']], $attributes);
+        $this->assertContains(['Key' => 'Choices', 'Values' => ['red, blue']], $attributes);
+    }
+
+    public function testCategoryLookupPaginatesAndUsesParentPaths(): void
+    {
+        $records = [];
+        for ($i = 1; $i <= 100; ++$i) {
+            $records[] = ['Id' => $i, 'Name' => 'Category ' . $i, 'Parents' => []];
+        }
+        $mock = new MockHandler([
+            new Response(200, [], json_encode(['Total' => 102, 'Records' => $records])),
+            new Response(200, [], json_encode(['Total' => 102, 'Records' => [
+                ['Id' => 101, 'Name' => 'Child', 'Parents' => [['Id' => 1, 'Name' => 'Category 1']]],
+                ['Id' => 102, 'Name' => 'Grandchild', 'Parents' => [['Id' => 1, 'Name' => 'Category 1'], ['Id' => 101, 'Name' => 'Child']]],
+            ]])),
+        ]);
+        $history = [];
+        $stack = HandlerStack::create($mock);
+        $stack->push(Middleware::history($history));
+        $api = new AppApi('instance-key', 'access-token', $this->router, new Client(['handler' => $stack]));
+
+        $categories = $api->getCategoryTree(2);
+
+        $this->assertCount(101, $categories);
+        $this->assertSame('Category 1 > Child', $categories[101]);
+        $this->assertArrayNotHasKey(102, $categories);
+        $this->assertSame('/category/lookup', $history[0]['request']->getUri()->getPath());
+        $this->assertSame('limit=100&offset=100', $history[1]['request']->getUri()->getQuery());
+        $this->assertSame('instance-key', $history[0]['request']->getHeaderLine('TWN-InstanceKey'));
+        $this->assertSame('access-token', $history[0]['request']->getHeaderLine('TWN-Authentication'));
+    }
+
+    public function testCategoryLookupReportsInvalidResponse(): void
+    {
+        $client = new Client(['handler' => HandlerStack::create(new MockHandler([new Response(200, [], '{}')]))]);
+        $api = new AppApi('instance-key', 'access-token', $this->router, $client);
+
+        $this->assertTrue($api->getCategoryTree()['error']);
     }
 
     /**

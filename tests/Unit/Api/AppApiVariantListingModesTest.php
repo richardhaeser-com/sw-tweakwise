@@ -8,7 +8,7 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
-use RH\Tweakwise\Api\BackendApi;
+use RH\Tweakwise\Api\AppApi;
 use RH\Tweakwise\Core\Content\Frontend\FrontendEntity;
 use Shopware\Core\Checkout\Cart\Price\Struct\CalculatedPrice;
 use Shopware\Core\Checkout\Cart\Price\Struct\PriceCollection as CalculatedPriceCollection;
@@ -30,16 +30,16 @@ use Shopware\Core\System\SalesChannel\Aggregate\SalesChannelDomain\SalesChannelD
 use Symfony\Component\Routing\RouterInterface;
 
 /**
- * Tests BackendApi::syncProductData() for each Shopware variant listing mode.
+ * Tests AppApi::syncProductData() for each Shopware variant listing mode.
  *
  * Shopware determines which product(s) appear in a listing based on
  * variantListingConfig (displayParent, mainVariantId, configuratorGroupConfig).
- * AdminController interprets that config and calls BackendApi with different
+ * AdminController interprets that config and calls AppApi with different
  * combinations of ($product, $parent, $groupedProducts). This test file
  * documents and guards every combination.
  *
  * ─────────────────────────────────────────────────────────────────────────────
- * Shopware listing mode → BackendApi call parameters
+ * Shopware listing mode → AppApi call parameters
  * ─────────────────────────────────────────────────────────────────────────────
  *
  * GROUPED FEED (feed->isGroupedProducts() = true)
@@ -80,7 +80,7 @@ use Symfony\Component\Routing\RouterInterface;
  *
  * ─────────────────────────────────────────────────────────────────────────────
  */
-class BackendApiVariantListingModesTest extends TestCase
+class AppApiVariantListingModesTest extends TestCase
 {
     private RouterInterface $router;
 
@@ -98,7 +98,7 @@ class BackendApiVariantListingModesTest extends TestCase
      * In grouped mode every variant is its own Tweakwise product, linked to its
      * siblings via GroupCode = parent product number.
      *
-     * BackendApi call: syncProductData($variant, $frontend, $parent, ..., true)
+     * AppApi call: syncProductData($variant, $frontend, $parent, ..., true)
      * Feed equivalent: FeedService renders the variant with isGroupedProducts()=true
      */
     public function testGroupedModeVariantUsesParentNumberAsGroupCode(): void
@@ -117,7 +117,7 @@ class BackendApiVariantListingModesTest extends TestCase
      *
      * Feed: FeedService::renderProducts() pre-assigns $parent->getManufacturer()
      *       to the variant entity when the variant has none (line ~523).
-     * Sync: BackendApi uses `?: $parent?->getManufacturer()?->getTranslation('name')`.
+     * Sync: AppApi uses `?: $parent?->getManufacturer()?->getTranslation('name')`.
      */
     public function testGroupedModeVariantWithoutManufacturerInheritsParentBrand(): void
     {
@@ -428,7 +428,7 @@ class BackendApiVariantListingModesTest extends TestCase
      * variant directly. AdminController loads the parent (for manufacturer
      * fallback) but calls syncProductData with groupedProducts=false.
      *
-     * This is functionally identical to the syncVariants path from BackendApi's
+     * This is functionally identical to the syncVariants path from AppApi's
      * perspective: ($variant, $frontend, $parent, ..., false).
      */
     public function testExpandVariantsModeGroupCodeAbsentFromPayload(): void
@@ -489,7 +489,7 @@ class BackendApiVariantListingModesTest extends TestCase
     // Grouped feed × Shopware variant listing mode combinations
     //
     // In grouped mode buildGroupedProductsFilter() excludes parent products.
-    // What BackendApi receives is always a variant entity with groupedProducts=true,
+    // What AppApi receives is always a variant entity with groupedProducts=true,
     // regardless of the listing mode configured on the parent. These tests guard
     // parity between the feed XML and the sync payload for each combination.
     // =========================================================================
@@ -819,9 +819,9 @@ class BackendApiVariantListingModesTest extends TestCase
         return new Client(['handler' => $stack]);
     }
 
-    private function createApi(Client $client): BackendApi
+    private function createApi(Client $client): AppApi
     {
-        $api = $this->getMockBuilder(BackendApi::class)
+        $api = $this->getMockBuilder(AppApi::class)
             ->setConstructorArgs(['instance-key', 'access-token', $this->router, $client])
             ->onlyMethods(['getProductData', 'getCategoryData'])
             ->getMock();

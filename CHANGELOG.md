@@ -1,3 +1,8 @@
+# Unreleased
+
+**Changed**
+- Migrated backend synchronisation to the Tweakwise App API and replaced the removed category tree endpoint.
+
 # 5.10.0
 22-10-2026
 

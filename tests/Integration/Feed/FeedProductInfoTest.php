@@ -28,7 +28,7 @@ use Shopware\Core\Test\TestDefaults;
  *  - Variant inheriting fields from parent
  *
  * These tests are expected to PASS — the feed template already emits these.
- * The corresponding BackendApiProductInfoTest tests are expected to FAIL.
+ * The corresponding AppApiProductInfoTest tests are expected to FAIL.
  */
 class FeedProductInfoTest extends TestCase
 {

@@ -25,7 +25,7 @@ use Shopware\Core\Test\TestDefaults;
  * the rendered attribute values. They are expected to pass since the feed
  * template already emits these attributes.
  *
- * The corresponding backend sync tests (BackendApiBooleanFlagsTest) are
+ * The corresponding backend sync tests (AppApiBooleanFlagsTest) are
  * expected to FAIL until the sync implements these attributes.
  */
 class FeedBooleanFlagsTest extends TestCase

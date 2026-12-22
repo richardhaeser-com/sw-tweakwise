@@ -2,7 +2,7 @@
 
 namespace RH\Tweakwise\Controller;
 
-use RH\Tweakwise\Api\BackendApi;
+use RH\Tweakwise\Api\AppApi;
 use RH\Tweakwise\Api\FrontendApi;
 use RH\Tweakwise\Core\Content\Feed\FeedEntity;
 use RH\Tweakwise\Core\Content\Frontend\FrontendEntity;
@@ -142,7 +142,7 @@ class AdminController extends AbstractController
             return new JsonResponse(['frontendId' => $frontendId, 'productId' => $productIdHash, 'product' => $product, 'error' => true, 'message' => 'No access token.']);
         }
 
-        $backendApi = new BackendApi($frontend->getToken(), $frontend->getAccessToken(), $this->router, identifierScopeService: $this->identifierScopeService);
+        $backendApi = new AppApi($frontend->getToken(), $frontend->getAccessToken(), $this->router, identifierScopeService: $this->identifierScopeService);
         $productData = $backendApi->getProductData($product, $identifierScope);
 
         if (array_key_exists('error', $productData) && $productData['error']) {
@@ -246,7 +246,7 @@ class AdminController extends AbstractController
             $criteria->addAssociation('manufacturer');
             $parent = $this->productRepository->search($criteria, $context)->first();
         }
-        $backendApi = new BackendApi($frontend->getToken(), $frontend->getAccessToken(), $this->router, identifierScopeService: $this->identifierScopeService);
+        $backendApi = new AppApi($frontend->getToken(), $frontend->getAccessToken(), $this->router, identifierScopeService: $this->identifierScopeService);
 
         $salesChannelDomain = $frontend->getSalesChannelDomains()->first();
         $salesChannel = $salesChannelDomain->getSalesChannel();

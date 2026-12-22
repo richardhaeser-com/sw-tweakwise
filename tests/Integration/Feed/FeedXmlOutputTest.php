@@ -26,7 +26,7 @@ use Shopware\Core\Test\TestDefaults;
  *
  * The data-provider-driven test testFeedXmlMatchesExpected() is the primary
  * parity test: it uses the same ProductFixtureFactory::rawCases() fixture
- * definitions as BackendApiParityTest, ensuring that any case added to the
+ * definitions as AppApiParityTest, ensuring that any case added to the
  * shared fixture is automatically verified in both the rendered XML feed and
  * the backend sync POST body.
  *
@@ -47,7 +47,7 @@ class FeedXmlOutputTest extends TestCase
     }
 
     // =========================================================================
-    // Parity test — driven by the same fixture definitions as BackendApiParityTest
+    // Parity test — driven by the same fixture definitions as AppApiParityTest
     // =========================================================================
 
     public static function rawCases(): array
@@ -60,7 +60,7 @@ class FeedXmlOutputTest extends TestCase
      * into the real database, generate the feed, and assert that the rendered
      * XML <item> matches the expected field values.
      *
-     * This test shares its fixture definitions with BackendApiParityTest so
+     * This test shares its fixture definitions with AppApiParityTest so
      * that both the feed and the sync are always verified against identical
      * expected values. Adding a new case to rawCases() automatically exercises
      * it in both places.
@@ -96,7 +96,7 @@ class FeedXmlOutputTest extends TestCase
                 // Image is intentionally not asserted in the integration test: Shopware's
                 // MediaUrlGenerator computes URLs from file paths at load time, overwriting
                 // any URL set directly on the media record. Without a real storage server,
-                // the URL is always empty. Image behaviour is covered by BackendApiParityTest.
+                // the URL is always empty. Image behaviour is covered by AppApiParityTest.
                 'Image'     => null,
                 default     => null,
             };

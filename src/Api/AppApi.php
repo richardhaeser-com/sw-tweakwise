@@ -8,15 +8,16 @@ use GuzzleHttp\Exception\GuzzleException;
 use RH\Tweakwise\Core\Content\Frontend\FrontendEntity;
 use RH\Tweakwise\Service\IdentifierScopeService;
 use RH\Tweakwise\Service\ProductDataService;
+use RH\Tweakwise\Twig\CustomFieldValueExtension;
 use Shopware\Core\Checkout\Cart\Price\Struct\CalculatedPrice;
 use Shopware\Core\Content\Category\CategoryEntity;
 use Shopware\Core\Content\Product\ProductEntity;
 use Symfony\Component\Routing\RouterInterface;
 
-class BackendApi
+class AppApi
 {
     private readonly Client $client;
-    public $apiUrl = 'https://navigator-api.tweakwise.com';
+    public $apiUrl = 'https://app-api.tweakwise.com';
     public $frontendApiUrl = 'https://gateway.tweakwisenavigator.com';
     public function __construct(
         private readonly string $instanceKey,
@@ -100,9 +101,44 @@ class BackendApi
     public function getCategoryTree(int $totalLevels = 10): array
     {
         $categories = [];
+        $offset = 0;
+        $limit = 100;
+
         try {
-            $root = $this->fetchCategoryTreeNode(null);
-            $this->appendNodeRecursive($root, $categories, '', 1, $totalLevels);
+            do {
+                $response = $this->client->request('GET', $this->apiUrl . '/category/lookup', [
+                    'headers' => [
+                        'TWN-InstanceKey' => $this->instanceKey,
+                        'TWN-Authentication' => $this->accessToken,
+                        'accept' => 'application/json',
+                    ],
+                    'query' => ['limit' => $limit, 'offset' => $offset],
+                ]);
+                $page = json_decode($response->getBody()->getContents(), true);
+                if (!is_array($page) || !isset($page['Records']) || !is_array($page['Records'])) {
+                    return ['error' => true, 'code' => 0, 'message' => 'Invalid category lookup response from App API.'];
+                }
+
+                foreach ($page['Records'] as $category) {
+                    if (!isset($category['Id'], $category['Name'], $category['Parents']) || !is_array($category['Parents'])) {
+                        return ['error' => true, 'code' => 0, 'message' => 'Invalid category lookup record from App API.'];
+                    }
+
+                    $names = [];
+                    foreach ($category['Parents'] as $parent) {
+                        if (!isset($parent['Name']) || !is_string($parent['Name'])) {
+                            return ['error' => true, 'code' => 0, 'message' => 'Invalid category parent from App API.'];
+                        }
+                        $names[] = $parent['Name'];
+                    }
+                    $names[] = $category['Name'];
+                    if (count($names) <= $totalLevels) {
+                        $categories[$category['Id']] = implode(' > ', $names);
+                    }
+                }
+                $count = count($page['Records']);
+                $offset += $count;
+            } while ($count === $limit);
         } catch (GuzzleException $exception) {
             return ['error' => true, 'code' => $exception->getCode(), 'message' => $exception->getMessage()];
         }
@@ -110,71 +146,38 @@ class BackendApi
         return $categories;
     }
 
-    private function fetchCategoryTreeNode(?int $id): array
-    {
-        if ($id === null) {
-            $url = $this->apiUrl . '/category/tree?type=Category';
-        } else {
-            $url = $this->apiUrl . '/category/tree/children?type=Category&id=' . $id;
-        }
-        $response = $this->client->request('GET', $url, [
-            'headers' => [
-                'TWN-InstanceKey' => $this->instanceKey,
-                'TWN-Authentication' => $this->accessToken,
-                'accept' => 'application/json',
-            ],
-        ]);
-
-        $data = json_decode($response->getBody()->getContents(), true);
-        return is_array($data) ? $data : [];
-    }
-
-    private function appendNodeRecursive(array $node, array &$result, string $previousName, int $level, int $maxLevel): void
-    {
-        if (!isset($node['Id'], $node['Name'])) {
-            return;
-        }
-        $name = $previousName ? $previousName . ' > ' . $node['Name'] : $node['Name'];
-        $result[$node['Id']] = $name;
-
-        if ($level >= $maxLevel) {
-            return;
-        }
-
-        if (isset($node['HasChildren'])) {
-            $childNodes = $this->fetchCategoryTreeNode($node['Id']);
-            foreach ($childNodes as $childNode) {
-                $this->appendNodeRecursive($childNode, $result, $name, $level + 1, $maxLevel);
-            }
-        }
-    }
     public function syncProductData(ProductEntity $product, FrontendEntity $frontend, ?ProductEntity $parent, array $customFieldNames, bool $groupedProducts = true): array
     {
-        $productData = null;
         $domain = $frontend->getSalesChannelDomains()->first();
         $domainId = $this->identifierScopeService?->getScopeForDomain($domain) ?? $domain->getId();
 
         $categories = [];
         $productId = ProductDataService::getTweakwiseProductId($product, $domainId);
-        try {
-            $productData = $this->getProductData($product, $domainId);
-            foreach ($product->getCategories() ?? [] as $category) {
-                $catData = $this->getCategoryData($category, $domainId);
-                if (array_key_exists('CategoryId', $catData) && (int)$catData['CategoryId']) {
-                    $categories[] = $catData['CategoryId'];
-                }
+        $productData = $this->getProductData($product, $domainId);
+        if (($productData['error'] ?? false) && ($productData['code'] ?? null) !== 404) {
+            return $productData;
+        }
+        foreach ($product->getCategories() ?? [] as $category) {
+            $catData = $this->getCategoryData($category, $domainId);
+            if (($catData['error'] ?? false) && ($catData['code'] ?? null) !== 404) {
+                return $catData;
             }
-            foreach ($product->getStreams() ?? [] as $pStream) {
-                foreach ($pStream->getCategories() as $sCategory) {
-                    if ($sCategory->getProductAssignmentType() === 'product_stream') {
-                        $catData = $this->getCategoryData($sCategory, $domainId);
-                        if (array_key_exists('CategoryId', $catData) && (int)$catData['CategoryId']) {
-                            $categories[] = $catData['CategoryId'];
-                        }
+            if (array_key_exists('CategoryId', $catData) && (int)$catData['CategoryId']) {
+                $categories[] = $catData['CategoryId'];
+            }
+        }
+        foreach ($product->getStreams() ?? [] as $pStream) {
+            foreach ($pStream->getCategories() as $sCategory) {
+                if ($sCategory->getProductAssignmentType() === 'product_stream') {
+                    $catData = $this->getCategoryData($sCategory, $domainId);
+                    if (($catData['error'] ?? false) && ($catData['code'] ?? null) !== 404) {
+                        return $catData;
+                    }
+                    if (array_key_exists('CategoryId', $catData) && (int)$catData['CategoryId']) {
+                        $categories[] = $catData['CategoryId'];
                     }
                 }
             }
-        } catch (\Exception $e) {
         }
 
         try {
@@ -278,7 +281,7 @@ class BackendApi
                 }
                 if (array_key_exists($customFieldToSync, $customFieldNames)) {
                     if (is_array($customFields) && array_key_exists($customFieldToSync, $customFields)) {
-                        $tmpAttributes[$customFieldNames[$customFieldToSync]][] = $customFields[$customFieldToSync];
+                        $tmpAttributes[$customFieldNames[$customFieldToSync]][] = (new CustomFieldValueExtension())->formatCustomFieldValue($customFields[$customFieldToSync]);
                     }
 
                 }
@@ -427,11 +430,9 @@ class BackendApi
             }
 
             $data['Attributes'] = $attributes;
-            $data['Type'] = 'product';
-
             $response = null;
             if (array_key_exists('error', $productData) && $productData['error'] && array_key_exists('code', $productData) && $productData['code'] === 404) {
-                $data['articleNumber'] = $productId;
+                $data['ArticleNumber'] = $productId;
 
                 // new product for tweakwise
                 $response = $this->client->request(
