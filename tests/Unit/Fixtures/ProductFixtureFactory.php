@@ -420,7 +420,7 @@ class ProductFixtureFactory
             ],
 
             'variant with zero stock reports own stock, not parent stock' => [
-                // This case guards against the ?: vs ?? bug in BackendApi::syncProductData().
+                // This case guards against the ?: vs ?? bug in AppApi::syncProductData().
                 // A variant that is out of stock (availableStock = 0) must report 0, NOT the
                 // parent's stock. Using ?: would treat 0 as falsy and fall back to the parent.
                 self::createProduct([
@@ -513,7 +513,7 @@ class ProductFixtureFactory
             //
             // Shopware offers several ways to control how variants appear in listings.
             // Each mode maps to specific (product, parent, groupedProducts) parameters
-            // when calling BackendApi::syncProductData(). The cases below cover the
+            // when calling AppApi::syncProductData(). The cases below cover the
             // combinations that are NOT already exercised by the cases above.
             // -----------------------------------------------------------------------
 
@@ -526,7 +526,7 @@ class ProductFixtureFactory
                 // manufacturer to the variant entity when getManufacturer() returns null.
                 // If the variant has its own manufacturer, the feed template renders that.
                 //
-                // Sync behaviour: BackendApi uses
+                // Sync behaviour: AppApi uses
                 //   $product->getManufacturer()?->getTranslation('name')
                 //   ?: $parent?->getManufacturer()?->getTranslation('name') ?: ''
                 // which also only falls back when the variant's own value is falsy.
@@ -568,7 +568,7 @@ class ProductFixtureFactory
                 //
                 // Feed: FeedService::renderProducts() pre-assigns parent manufacturer to
                 // the variant entity before rendering, so the template always has a value.
-                // Sync: BackendApi applies the ?: fallback to the parent manufacturer.
+                // Sync: AppApi applies the ?: fallback to the parent manufacturer.
                 // Both mechanisms must produce the same Brand value.
                 self::createProduct([
                     'number'      => 'VARIANT-NON-GROUPED-INHERIT',
@@ -724,7 +724,7 @@ class ProductFixtureFactory
             'non-grouped, displayParent=true: parent product synced directly — no groupcode' => [
                 // When variantListingConfig.displayParent = true the parent product itself
                 // appears in the listing (not a variant). The feed renders the parent entity;
-                // AdminController passes it to BackendApi with $parent=null and
+                // AdminController passes it to AppApi with $parent=null and
                 // $groupedProducts=false.
                 //
                 // Expected result: no GroupCode in payload (non-grouped), all fields from
@@ -794,7 +794,7 @@ class ProductFixtureFactory
 
     /**
      * Returns fixture cases as raw parameter arrays for use by integration tests
-     * and as the single source of truth shared with BackendApiParityTest.
+     * and as the single source of truth shared with AppApiParityTest.
      *
      * Each entry is [productParams, parentParams|null, expected, isGrouped] where:
      *   - productParams: {number, name, stock, brand?, price, seoPath, listingMode?, emptyName?}

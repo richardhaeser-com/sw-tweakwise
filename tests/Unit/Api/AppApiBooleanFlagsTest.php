@@ -8,7 +8,7 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\TestCase;
-use RH\Tweakwise\Api\BackendApi;
+use RH\Tweakwise\Api\AppApi;
 use RH\Tweakwise\Core\Content\Frontend\FrontendEntity;
 use Shopware\Core\Checkout\Cart\Price\Struct\CalculatedPrice;
 use Shopware\Core\Checkout\Cart\Price\Struct\ListPrice;
@@ -30,11 +30,11 @@ use Symfony\Component\Routing\RouterInterface;
  * XML feed template: sw-new, sw-free-shipping, sw-has-discount, sw-is-topseller,
  * sw-is-closeout, sw-label.
  *
- * These tests are expected to FAIL until BackendApi::syncProductData() is
+ * These tests are expected to FAIL until AppApi::syncProductData() is
  * updated to include these attributes. Once the sync is implemented, all tests
  * in this class must pass — matching the feed's XML output exactly.
  */
-class BackendApiBooleanFlagsTest extends TestCase
+class AppApiBooleanFlagsTest extends TestCase
 {
     private RouterInterface $router;
 
@@ -74,7 +74,7 @@ class BackendApiBooleanFlagsTest extends TestCase
         $this->assertSame('true', $this->getAttribute('sw-is-topseller', $posted), 'sw-is-topseller must be "true" when product is marked as topseller.');
     }
 
-    public function testSyncSendsSwIsTopselerFalse(): void
+    public function testSyncSendsSwIsTopsellerFalse(): void
     {
         $product = $this->createProduct();
         $product->setMarkAsTopseller(false);
@@ -195,7 +195,7 @@ class BackendApiBooleanFlagsTest extends TestCase
         $stack->push(Middleware::history($history));
         $client = new Client(['handler' => $stack]);
 
-        $api = $this->getMockBuilder(BackendApi::class)
+        $api = $this->getMockBuilder(AppApi::class)
             ->setConstructorArgs(['instance-key', 'access-token', $this->router, $client])
             ->onlyMethods(['getProductData', 'getCategoryData'])
             ->getMock();

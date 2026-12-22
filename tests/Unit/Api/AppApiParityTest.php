@@ -9,12 +9,12 @@ use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use RH\Tweakwise\Api\BackendApi;
+use RH\Tweakwise\Api\AppApi;
 use RH\Tweakwise\Tests\Unit\Fixtures\ProductFixtureFactory;
 use Shopware\Core\Content\Product\SalesChannel\SalesChannelProductEntity;
 use Symfony\Component\Routing\RouterInterface;
 
-class BackendApiParityTest extends TestCase
+class AppApiParityTest extends TestCase
 {
     private RouterInterface $router;
 
@@ -103,9 +103,9 @@ class BackendApiParityTest extends TestCase
         return new Client(['handler' => $stack]);
     }
 
-    private function createApi(Client $client): BackendApi
+    private function createApi(Client $client): AppApi
     {
-        $api = $this->getMockBuilder(BackendApi::class)
+        $api = $this->getMockBuilder(AppApi::class)
             ->setConstructorArgs(['instance-key', 'access-token', $this->router, $client])
             ->onlyMethods(['getProductData', 'getCategoryData'])
             ->getMock();

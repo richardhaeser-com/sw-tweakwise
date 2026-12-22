@@ -166,7 +166,7 @@ class AdminControllerGroupedFeedTest extends TestCase
     {
         // A parent product in a non-grouped feed should proceed past the guard.
         // The early-return guard (PARENT_NOT_IN_GROUPED_FEED) must NOT fire.
-        // (The sync itself will fail later since BackendApi is instantiated internally,
+        // (The sync itself will fail later since AppApi is instantiated internally,
         //  but we can assert the specific error code is absent.)
         $product = $this->makeActiveProduct('parent-product-id', 3);
 
@@ -189,7 +189,7 @@ class AdminControllerGroupedFeedTest extends TestCase
             $data = json_decode($response->getContent(), true);
             $this->assertNotSame('PARENT_NOT_IN_GROUPED_FEED', $data['code'] ?? null);
         } catch (\Throwable) {
-            // If further processing throws (e.g. BackendApi network call), the guard still did not fire.
+            // If further processing throws (e.g. AppApi network call), the guard still did not fire.
             $this->assertTrue(true, 'Controller passed the grouped-feed guard without returning PARENT_NOT_IN_GROUPED_FEED');
         }
     }
@@ -499,9 +499,9 @@ class AdminControllerGroupedFeedTest extends TestCase
             // 1 synced (activeVariant), inactiveVariant skipped
             $this->assertSame(1, $data['syncedVariants'] ?? null, 'Only active variants must be synced.');
         } catch (\Throwable) {
-            // BackendApi network call may throw in unit test context — that is acceptable
+            // AppApi network call may throw in unit test context — that is acceptable
             // as long as the guard logic itself ran correctly.
-            $this->assertTrue(true, 'Guard logic ran; BackendApi call threw as expected in unit test.');
+            $this->assertTrue(true, 'Guard logic ran; AppApi call threw as expected in unit test.');
         }
     }
 
@@ -610,7 +610,7 @@ class AdminControllerGroupedFeedTest extends TestCase
         try {
             $controller->syncTweakwiseProductData('frontend-id', 'parent-id', Context::createDefaultContext());
         } catch (\Throwable) {
-            // Expected — BackendApi not available in unit tests
+            // Expected — AppApi not available in unit tests
         }
         // The assertion is on the mock expectation: closeoutFilterFactory->create() must NOT be called
     }

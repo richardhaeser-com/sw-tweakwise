@@ -21,6 +21,12 @@ At the moment the following features are supported:
 - Merchandise
 - Recommendations (featured products and cross-selling)
 
+### App API
+Product synchronisation uses `https://app-api.tweakwise.com` with the configured
+instance key and access token. Allow outbound HTTPS to this host and test the
+integration in a non-production environment before switching production traffic.
+The Delivery API and JavaScript integration are unaffected.
+
 _All features are tested on a default Shopware 6.4 and 6.5 installation and in a real-life webshop._
 
 ## Changelog
